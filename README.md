@@ -1,3 +1,4 @@
+![SparkSphere Social Preview](./images/sparksphere-social-preview.png)
 # SparkSphere
 
 **AI-Driven Intelligent Resource Utilization for Transformative Technological Advancement**
