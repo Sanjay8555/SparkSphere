@@ -52,8 +52,11 @@ export default function IdeaChatPanel({ ideaId }) {
       };
     }
 
+    // Serverless fallback: poll comments every 8s when Socket.io is unavailable
+    const pollId = setInterval(load, 8000);
     return () => {
       mounted = false;
+      clearInterval(pollId);
     };
   }, [ideaId, socket, user?._id]);
 
@@ -100,7 +103,9 @@ export default function IdeaChatPanel({ ideaId }) {
         <div className="row">
           <MessageSquare size={18} color="var(--primary)" />
           <h3 className="card-title">Live Discussion Thread</h3>
-          <span className="badge badge-emerald">Real-time Socket.io</span>
+          <span className={`badge ${socket ? 'badge-emerald' : 'badge-sky'}`}>
+            {socket ? 'Real-time Socket.io' : 'Auto-sync'}
+          </span>
         </div>
         <span className="text-xs text-muted">{comments.length} message(s)</span>
       </div>

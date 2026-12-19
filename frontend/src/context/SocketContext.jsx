@@ -9,7 +9,11 @@ import api from '../api/client';
 
 const SocketContext = createContext(null);
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || (window.location.hostname === 'localhost' ? 'http://localhost:5000' : window.location.origin);
+const EXPLICIT_SOCKET_URL = import.meta.env.VITE_SOCKET_URL || '';
+const IS_LOCALHOST =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+const SOCKET_URL = EXPLICIT_SOCKET_URL || (IS_LOCALHOST ? 'http://localhost:5000' : '');
 
 export function SocketProvider({ children }) {
   const { token, isAuthenticated } = useAuth();
@@ -65,6 +69,12 @@ export function SocketProvider({ children }) {
     }
 
     fetchNotifications();
+
+    // On serverless hosts (e.g. Vercel without VITE_SOCKET_URL), fall back cleanly to HTTP polling
+    if (!SOCKET_URL) {
+      const pollId = setInterval(fetchNotifications, 15000);
+      return () => clearInterval(pollId);
+    }
 
     const s = io(SOCKET_URL, {
       auth: { token },
