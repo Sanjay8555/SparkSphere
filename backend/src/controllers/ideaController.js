@@ -388,7 +388,7 @@ const saveSourceToIdea = asyncHandler(async (req, res) => {
     _id: crypto.randomUUID(),
     externalId: externalId || `src-${Date.now()}`,
     title,
-    sourceType: ['paper', 'ieee', 'article', 'patent', 'github'].includes(sourceType) ? sourceType : 'article',
+    sourceType: ['paper', 'ieee', 'article', 'patent', 'github', 'dataset', 'model'].includes(sourceType) ? sourceType : 'article',
     provider: provider || '',
     link,
     description: description || '',

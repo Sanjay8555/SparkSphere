@@ -293,6 +293,106 @@ async function fetchIEEE(query, limit = 8) {
   });
 }
 
+/**
+ * Fetch open datasets from Hugging Face Hub API (free, no API key required).
+ */
+async function fetchHuggingFaceDatasets(query, limit = 12) {
+  const url = `https://huggingface.co/api/datasets?search=${encodeURIComponent(query)}&limit=${limit}&sort=downloads&direction=-1`;
+  const res = await axios.get(url, { timeout: 9000 });
+  const rows = Array.isArray(res.data) ? res.data : [];
+  return rows.map((ds) => ({
+    externalId: `hf-ds-${ds.id}`,
+    title: ds.id,
+    sourceType: 'dataset',
+    provider: 'Hugging Face Datasets',
+    link: `https://huggingface.co/datasets/${ds.id}`,
+    description: String(
+      ds.description ||
+        `Public research dataset with ${(ds.downloads || 0).toLocaleString()} downloads and ${(ds.likes || 0).toLocaleString()} likes. Open link to inspect schema, splits, and license.`
+    )
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 420),
+    authors: ds.id.includes('/') ? [ds.id.split('/')[0]] : [],
+    date: ds.lastModified ? String(ds.lastModified).slice(0, 10) : '',
+    metadata: {
+      downloads: ds.downloads || 0,
+      likes: ds.likes || 0,
+    },
+  }));
+}
+
+/**
+ * Fetch pre-trained AI models from Hugging Face Hub API (free, no API key required).
+ */
+async function fetchHuggingFaceModels(query, limit = 10) {
+  const url = `https://huggingface.co/api/models?search=${encodeURIComponent(query)}&limit=${limit}&sort=downloads&direction=-1`;
+  const res = await axios.get(url, { timeout: 9000 });
+  const rows = Array.isArray(res.data) ? res.data : [];
+  return rows.map((m) => ({
+    externalId: `hf-model-${m.id}`,
+    title: m.id,
+    sourceType: 'model',
+    provider: 'Hugging Face Models',
+    link: `https://huggingface.co/${m.id}`,
+    description: `Pre-trained ${m.pipeline_tag || 'AI/ML'} model with ${(m.downloads || 0).toLocaleString()} downloads${m.library_name ? ` (${m.library_name})` : ''}. Ready to fine-tune or integrate into prototypes.`,
+    authors: m.id.includes('/') ? [m.id.split('/')[0]] : [],
+    date: m.lastModified ? String(m.lastModified).slice(0, 10) : '',
+    metadata: {
+      downloads: m.downloads || 0,
+      likes: m.likes || 0,
+      task: m.pipeline_tag || '',
+    },
+  }));
+}
+
+/**
+ * Fetch real-world engineering write-ups & case studies from Hacker News (Algolia API, free).
+ */
+async function fetchHackerNews(query, limit = 8) {
+  const url = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(query)}&tags=story&hitsPerPage=${limit}`;
+  const res = await axios.get(url, { timeout: 8000 });
+  const hits = res.data?.hits || [];
+  return hits
+    .filter((h) => h.title && h.url)
+    .map((h) => ({
+      externalId: `hn-${h.objectID}`,
+      title: String(h.title).trim(),
+      sourceType: 'article',
+      provider: 'Hacker News',
+      link: h.url,
+      description: `Community-shared engineering article or case study (${h.points || 0} points · ${h.num_comments || 0} discussion comments). Useful for real-world lessons and architecture tradeoffs.`,
+      authors: h.author ? [h.author] : [],
+      date: h.created_at ? String(h.created_at).slice(0, 10) : '',
+      metadata: {
+        points: h.points || 0,
+        comments: h.num_comments || 0,
+      },
+    }));
+}
+
+/**
+ * Fetch concise technical background guides from Wikipedia API (free, no key).
+ */
+async function fetchWikipedia(query, limit = 4) {
+  const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&srlimit=${limit}`;
+  const res = await axios.get(url, {
+    headers: { 'User-Agent': 'SparkSphere-Innovation-Platform/1.0' },
+    timeout: 8000,
+  });
+  const items = res.data?.query?.search || [];
+  return items.map((w) => ({
+    externalId: `wiki-${w.pageid}`,
+    title: String(w.title || '').trim(),
+    sourceType: 'article',
+    provider: 'Wikipedia',
+    link: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(w.title || '').replace(/ /g, '_'))}`,
+    description: String(w.snippet || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 420),
+    authors: [],
+    date: w.timestamp ? String(w.timestamp).slice(0, 10) : '',
+  }));
+}
+
 async function exploreSources({ query = '', title = '', description = '', tags = [], type = 'all', page = 1, limit = 12, skipCache = false }) {
   const safePage = Math.max(1, parseInt(page, 10) || 1);
   const safeLimit = Math.min(50, Math.max(4, parseInt(limit, 10) || 12));
@@ -303,35 +403,49 @@ async function exploreSources({ query = '', title = '', description = '', tags =
       : heuristicKeywords({ title: query, description: '', tags: [] });
 
   const searchPhrase = (query && query.trim()) || keywords.slice(0, 4).join(' ');
-  const cacheKey = `explore:v2:${searchPhrase.toLowerCase().slice(0, 120)}`;
+  const cacheKey = `explore:v3:${searchPhrase.toLowerCase().slice(0, 120)}`;
 
   let aggregated = skipCache ? null : await getCached(cacheKey);
   const fromCache = Boolean(aggregated);
 
   if (!aggregated) {
     const shortQuery = keywords.slice(0, 3).join(' ') || searchPhrase;
-    const [arxivRes, ieeeRes, s2Res, ghRes, patentRes] = await Promise.allSettled([
-      fetchArxiv(shortQuery, 8),
-      fetchIEEE(shortQuery, 8),
-      fetchSemanticScholar(shortQuery, 8),
-      fetchGitHub(shortQuery, 8),
-      fetchPatents(shortQuery, keywords, 6),
-    ]);
+    const compactTerm = keywords[0] || searchPhrase.split(' ')[0] || searchPhrase;
+    const [arxivRes, ieeeRes, s2Res, hnRes, wikiRes, ghRes, patentRes, dsRes, modelRes] =
+      await Promise.allSettled([
+        fetchArxiv(shortQuery, 15),
+        fetchIEEE(shortQuery, 15),
+        fetchSemanticScholar(shortQuery, 12),
+        fetchHackerNews(shortQuery, 8),
+        fetchWikipedia(shortQuery, 4),
+        fetchGitHub(shortQuery, 15),
+        fetchPatents(shortQuery, keywords, 10),
+        fetchHuggingFaceDatasets(compactTerm, 12),
+        fetchHuggingFaceModels(compactTerm, 10),
+      ]);
 
     const sourceStatus = {
       arxiv: arxivRes.status === 'fulfilled' ? { ok: true, count: arxivRes.value.length } : { ok: false, error: arxivRes.reason?.message || 'Unavailable' },
       ieee: ieeeRes.status === 'fulfilled' ? { ok: true, count: ieeeRes.value.length } : { ok: false, error: ieeeRes.reason?.message || 'Unavailable' },
       semanticScholar: s2Res.status === 'fulfilled' ? { ok: true, count: s2Res.value.length } : { ok: false, error: s2Res.reason?.message || 'Unavailable' },
+      hackerNews: hnRes.status === 'fulfilled' ? { ok: true, count: hnRes.value.length } : { ok: false, error: hnRes.reason?.message || 'Unavailable' },
+      wikipedia: wikiRes.status === 'fulfilled' ? { ok: true, count: wikiRes.value.length } : { ok: false, error: wikiRes.reason?.message || 'Unavailable' },
       github: ghRes.status === 'fulfilled' ? { ok: true, count: ghRes.value.length } : { ok: false, error: ghRes.reason?.message || 'Unavailable' },
       patents: patentRes.status === 'fulfilled' ? { ok: true, count: patentRes.value.length } : { ok: false, error: patentRes.reason?.message || 'Unavailable' },
+      datasets: dsRes.status === 'fulfilled' ? { ok: true, count: dsRes.value.length } : { ok: false, error: dsRes.reason?.message || 'Unavailable' },
+      models: modelRes.status === 'fulfilled' ? { ok: true, count: modelRes.value.length } : { ok: false, error: modelRes.reason?.message || 'Unavailable' },
     };
 
     const items = [
       ...(arxivRes.status === 'fulfilled' ? arxivRes.value : []),
       ...(ieeeRes.status === 'fulfilled' ? ieeeRes.value : []),
       ...(s2Res.status === 'fulfilled' ? s2Res.value : []),
+      ...(hnRes.status === 'fulfilled' ? hnRes.value : []),
+      ...(wikiRes.status === 'fulfilled' ? wikiRes.value : []),
       ...(ghRes.status === 'fulfilled' ? ghRes.value : []),
       ...(patentRes.status === 'fulfilled' ? patentRes.value : []),
+      ...(dsRes.status === 'fulfilled' ? dsRes.value : []),
+      ...(modelRes.status === 'fulfilled' ? modelRes.value : []),
     ];
 
     aggregated = { keywords, searchPhrase, items, sourceStatus, fetchedAt: new Date().toISOString() };
@@ -346,6 +460,8 @@ async function exploreSources({ query = '', title = '', description = '', tags =
     article: aggregated.items.filter((i) => i.sourceType === 'article').length,
     patent: aggregated.items.filter((i) => i.sourceType === 'patent').length,
     github: aggregated.items.filter((i) => i.sourceType === 'github').length,
+    dataset: aggregated.items.filter((i) => i.sourceType === 'dataset').length,
+    model: aggregated.items.filter((i) => i.sourceType === 'model').length,
   };
 
   const total = filtered.length;

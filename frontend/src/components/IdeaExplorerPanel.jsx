@@ -16,6 +16,8 @@ import {
   Github,
   AlertCircle,
   Cpu,
+  Database,
+  Sparkles,
 } from 'lucide-react';
 import api from '../api/client';
 import { useSocket } from '../context/SocketContext';
@@ -23,11 +25,24 @@ import { LoadingState, EmptyState } from './UI';
 
 const TABS = [
   { key: 'all', label: 'All Sources' },
-  { key: 'paper', label: 'Papers (arXiv)', icon: FileText },
+  { key: 'paper', label: 'arXiv Papers', icon: FileText },
   { key: 'ieee', label: 'IEEE Papers', icon: Cpu },
-  { key: 'article', label: 'Articles', icon: BookOpen },
+  { key: 'article', label: 'Articles & Guides', icon: BookOpen },
   { key: 'patent', label: 'Patents', icon: Scale },
   { key: 'github', label: 'GitHub', icon: Github },
+  { key: 'dataset', label: 'Datasets', icon: Database },
+  { key: 'model', label: 'AI Models', icon: Sparkles },
+];
+
+const SUGGESTED_TOPICS = [
+  'solar energy iot',
+  'healthcare triage ai',
+  'smart agriculture sensors',
+  'phishing detection cybersecurity',
+  'adaptive learning edtech',
+  'fraud detection fintech',
+  'water leak detection',
+  'medical image segmentation',
 ];
 
 export default function IdeaExplorerPanel({
@@ -73,7 +88,7 @@ export default function IdeaExplorerPanel({
         const params = {
           type: tab,
           page: pg,
-          limit: 8,
+          limit: 12,
           ...(q.trim() ? { query: q.trim() } : {}),
           ...(refresh ? { refresh: 'true' } : {}),
         };
@@ -129,6 +144,8 @@ export default function IdeaExplorerPanel({
     if (sourceType === 'ieee') return 'badge-violet';
     if (sourceType === 'article') return 'badge-sky';
     if (sourceType === 'patent') return 'badge-amber';
+    if (sourceType === 'dataset') return 'badge-indigo';
+    if (sourceType === 'model') return 'badge-rose';
     return 'badge-emerald';
   };
 
@@ -261,13 +278,35 @@ export default function IdeaExplorerPanel({
       {error && <div className="alert alert-error">{error}</div>}
 
       {loading ? (
-        <LoadingState label="Querying arXiv, IEEE, Semantic Scholar, GitHub, and Patent sources..." />
+        <LoadingState label="Querying 9 sources: arXiv, IEEE, Semantic Scholar, Hacker News, Wikipedia, Patents, GitHub, Datasets & AI Models..." />
       ) : !data ? (
-        <EmptyState
-          icon={Search}
-          title="Ready to explore research sources"
-          description="Search across arXiv papers, IEEE publications, Semantic Scholar articles, GitHub repositories, and prior-art patents in one unified view."
-        />
+        <div className="stack-md">
+          <EmptyState
+            icon={Search}
+            title="Discover 90+ research & builder sources in one search"
+            description="Search across arXiv, IEEE papers, Semantic Scholar, Hacker News, Wikipedia, Patents, GitHub repos, Hugging Face Datasets, and AI Models."
+          />
+          <div className="card card-compact">
+            <div className="text-xs fw-600 text-muted mb-2">Suggested Topics — click to explore instantly:</div>
+            <div className="row-wrap" style={{ gap: 7 }}>
+              {SUGGESTED_TOPICS.map((topic) => (
+                <button
+                  key={topic}
+                  type="button"
+                  className="chip-btn"
+                  onClick={() => {
+                    setQuery(topic);
+                    setPage(1);
+                    setActiveTab('all');
+                    runSearch({ query: topic, page: 1, type: 'all' });
+                  }}
+                >
+                  {topic}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       ) : data.results?.length === 0 ? (
         <EmptyState
           icon={FileText}
@@ -319,6 +358,21 @@ export default function IdeaExplorerPanel({
                       {item.metadata.venue && <span>{item.metadata.venue}</span>}
                       {item.metadata.doi && <span className="mono">DOI: {item.metadata.doi}</span>}
                       {item.metadata.citations > 0 && <span>· {item.metadata.citations} citations</span>}
+                    </div>
+                  )}
+
+                  {item.metadata?.downloads !== undefined && (
+                    <div className="row-wrap text-xs text-muted" style={{ gap: 8 }}>
+                      <span>↓ {item.metadata.downloads.toLocaleString()} downloads</span>
+                      {item.metadata.likes > 0 && <span>· ♥ {item.metadata.likes.toLocaleString()} likes</span>}
+                      {item.metadata.task && <span className="tag">{item.metadata.task}</span>}
+                    </div>
+                  )}
+
+                  {item.metadata?.points !== undefined && (
+                    <div className="row text-xs text-muted" style={{ gap: 6 }}>
+                      <span>▲ {item.metadata.points} points</span>
+                      <span>· {item.metadata.comments || 0} comments</span>
                     </div>
                   )}
 

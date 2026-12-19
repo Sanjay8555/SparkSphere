@@ -21,7 +21,7 @@ export default function ExplorePage() {
         <div>
           <h1 className="page-title">Multi-Source Research Explorer</h1>
           <p className="page-subtitle">
-            Search arXiv, IEEE papers, Semantic Scholar, GitHub repositories, and Patents in parallel — save findings straight to your ideas.
+            Explore 9 free sources in parallel: arXiv, IEEE papers, Semantic Scholar, Hacker News, Wikipedia, Patents, GitHub repos, Hugging Face Datasets, and AI Models.
           </p>
         </div>
       </div>
