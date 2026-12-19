@@ -3,7 +3,7 @@
  */
 const express = require('express');
 const { body } = require('express-validator');
-const { register, login, logout, getMe, updateProfile, changePassword, listMentors } = require('../controllers/authController');
+const { register, login, adminLogin, logout, getMe, updateProfile, changePassword, listMentors } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const { authLimiter } = require('../middleware/rateLimiter');
@@ -32,6 +32,17 @@ router.post(
   ],
   validate,
   login
+);
+
+router.post(
+  '/admin/login',
+  authLimiter,
+  [
+    body('email').isEmail().normalizeEmail().withMessage('Valid administrator email is required'),
+    body('password').notEmpty().withMessage('Password is required'),
+  ],
+  validate,
+  adminLogin
 );
 
 router.post('/logout', protect, logout);

@@ -38,8 +38,9 @@ export default function Layout({ children }) {
   }, []);
 
   const handleLogout = async () => {
+    const wasAdmin = user?.role === 'admin';
     await logout();
-    navigate('/login');
+    navigate(wasAdmin ? '/admin/login' : '/login');
   };
 
   const navItems = [

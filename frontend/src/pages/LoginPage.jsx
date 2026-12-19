@@ -3,7 +3,7 @@
  */
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Sparkles, ArrowRight, Compass, BrainCircuit, Users } from 'lucide-react';
+import { Sparkles, ArrowRight, Compass, BrainCircuit, Users, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
@@ -143,18 +143,24 @@ export default function LoginPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => quickFill('mentor@sparksphere.edu')}>
                 Mentor
               </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => quickFill('admin@sparksphere.edu')}>
-                Admin
-              </button>
             </div>
           </div>
 
-          <p className="text-sm text-muted" style={{ textAlign: 'center', marginTop: 20, marginBottom: 0 }}>
-            New to SparkSphere?{' '}
-            <Link to="/register" style={{ color: 'var(--primary)', fontWeight: 600 }}>
-              Create an account
+          <div className="row-between" style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+            <span className="text-sm text-muted">
+              New here?{' '}
+              <Link to="/register" style={{ color: 'var(--primary)', fontWeight: 600 }}>
+                Create account
+              </Link>
+            </span>
+            <Link
+              to="/admin/login"
+              className="row text-xs fw-600"
+              style={{ color: 'var(--violet)', gap: 4 }}
+            >
+              <ShieldCheck size={14} /> Admin Portal
             </Link>
-          </p>
+          </div>
         </div>
       </section>
     </div>

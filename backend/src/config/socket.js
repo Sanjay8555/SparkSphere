@@ -85,6 +85,7 @@ function initSocket(httpServer) {
   });
 
   ioInstance.getOnlineUserCount = () => onlineUsers.size;
+  ioInstance.getOnlineUserIds = () => [...onlineUsers.keys()];
   return ioInstance;
 }
 

@@ -409,25 +409,101 @@ const moderateComment = asyncHandler(async (req, res) => {
   res.json({ success: true, comment: mapComment(updated) });
 });
 
-// --- System Monitoring ---
+// --- System Monitoring & Active Users ---
+const getActiveUsers = asyncHandler(async (_req, res) => {
+  const sb = getSupabase();
+  const nowMs = Date.now();
+  const fiveMinAgo = nowMs - 5 * 60 * 1000;
+  const last24h = nowMs - 24 * 60 * 60 * 1000;
+  const last7d = nowMs - 7 * 24 * 60 * 60 * 1000;
+
+  const { data: userRows } = await sb
+    .from('users')
+    .select('id, name, email, role, college, avatar_color, is_blocked, last_active_at, created_at')
+    .order('last_active_at', { ascending: false });
+
+  const io = getIO();
+  const socketOnlineIds = new Set(
+    io && typeof io.getOnlineUserIds === 'function' ? io.getOnlineUserIds() : []
+  );
+
+  const enriched = (userRows || []).map((u) => {
+    const lastMs = u.last_active_at ? new Date(u.last_active_at).getTime() : 0;
+    const isSocketOnline = socketOnlineIds.has(u.id);
+    const isRecentlyActive = !u.is_blocked && (isSocketOnline || lastMs >= fiveMinAgo);
+    const isActive24h = !u.is_blocked && (isRecentlyActive || lastMs >= last24h);
+    const isActive7d = !u.is_blocked && (isActive24h || lastMs >= last7d);
+
+    let activityStatus = 'inactive';
+    if (u.is_blocked) activityStatus = 'blocked';
+    else if (isRecentlyActive) activityStatus = 'online';
+    else if (isActive24h) activityStatus = 'active_24h';
+    else if (isActive7d) activityStatus = 'active_7d';
+
+    return {
+      ...mapUser(u),
+      isOnline: isRecentlyActive,
+      isSocketConnected: isSocketOnline,
+      activityStatus,
+    };
+  });
+
+  const onlineUsers = enriched.filter((u) => u.activityStatus === 'online');
+  const active24hUsers = enriched.filter((u) => u.activityStatus === 'online' || u.activityStatus === 'active_24h');
+  const active7dUsers = enriched.filter(
+    (u) => u.activityStatus === 'online' || u.activityStatus === 'active_24h' || u.activityStatus === 'active_7d'
+  );
+
+  res.json({
+    success: true,
+    counts: {
+      totalUsers: enriched.length,
+      onlineNow: onlineUsers.length,
+      active24h: active24hUsers.length,
+      active7d: active7dUsers.length,
+      inactive: enriched.filter((u) => u.activityStatus === 'inactive').length,
+      blocked: enriched.filter((u) => u.activityStatus === 'blocked').length,
+    },
+    users: enriched,
+  });
+});
+
 const getSystemMonitoring = asyncHandler(async (_req, res) => {
   const sb = getSupabase();
   const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const last7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const fiveMinAgo = Date.now() - 5 * 60 * 1000;
 
   const [
     { data: reqRows },
     { data: aiRows },
     { data: errRows },
-    { count: activeUsers7d },
+    { data: activeUserRows },
     { count: totalUsers },
   ] = await Promise.all([
     sb.from('api_metrics').select('method, path, duration_ms, created_at').eq('kind', 'api_request').order('created_at', { ascending: false }).limit(2000),
     sb.from('api_metrics').select('operation, duration_ms, is_fallback, estimated_tokens').eq('kind', 'ai_call').limit(2000),
     sb.from('api_metrics').select('*').eq('kind', 'error').order('created_at', { ascending: false }).limit(20),
-    sb.from('users').select('id', { head: true, count: 'exact' }).gte('last_active_at', last7d),
+    sb.from('users').select('id, name, email, role, college, avatar_color, is_blocked, last_active_at').eq('is_blocked', false).gte('last_active_at', last7d).order('last_active_at', { ascending: false }),
     sb.from('users').select('id', { head: true, count: 'exact' }),
   ]);
+
+  const io = getIO();
+  const socketOnlineIds = new Set(
+    io && typeof io.getOnlineUserIds === 'function' ? io.getOnlineUserIds() : []
+  );
+
+  const activeUsers = (activeUserRows || []).map((u) => {
+    const lastMs = u.last_active_at ? new Date(u.last_active_at).getTime() : 0;
+    const isOnline = socketOnlineIds.has(u.id) || lastMs >= fiveMinAgo;
+    return {
+      ...mapUser(u),
+      isOnline,
+      activityStatus: isOnline ? 'online' : lastMs >= Date.parse(last24h) ? 'active_24h' : 'active_7d',
+    };
+  });
+  const activeUsers7d = activeUsers.length;
+  const onlineNow = activeUsers.filter((u) => u.isOnline).length;
 
   const requests = reqRows || [];
   const aiCalls = aiRows || [];
@@ -467,9 +543,6 @@ const getSystemMonitoring = asyncHandler(async (_req, res) => {
     }))
     .sort((a, b) => b.count - a.count);
 
-  const io = getIO();
-  const onlineNow = io && typeof io.getOnlineUserCount === 'function' ? io.getOnlineUserCount() : 0;
-
   res.json({
     success: true,
     metrics: {
@@ -478,12 +551,13 @@ const getSystemMonitoring = asyncHandler(async (_req, res) => {
       totalAICalls: aiCalls.length,
       totalEstimatedTokens,
       errorCount: (errRows || []).length,
-      activeUsers7d: activeUsers7d || 0,
+      activeUsers7d,
       onlineNow,
       totalUsers: totalUsers || 0,
       uptimeSeconds: Math.round(process.uptime()),
       memoryMB: Math.round(process.memoryUsage().rss / (1024 * 1024)),
     },
+    activeUsers,
     aiByOperation,
     topEndpoints,
     recentErrors: (errRows || []).map(mapApiMetric),
@@ -521,6 +595,7 @@ module.exports = {
   getModerationQueue,
   moderateIdea,
   moderateComment,
+  getActiveUsers,
   getSystemMonitoring,
   getAuditLogs,
 };

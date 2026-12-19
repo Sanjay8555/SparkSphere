@@ -68,6 +68,14 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const adminLogin = async (email, password) => {
+    const { data } = await api.post('/auth/admin/login', { email, password });
+    localStorage.setItem('sparksphere_token', data.token);
+    setToken(data.token);
+    setUser(data.user);
+    return data.user;
+  };
+
   const register = async (payload) => {
     const { data } = await api.post('/auth/register', payload);
     localStorage.setItem('sparksphere_token', data.token);
@@ -100,6 +108,7 @@ export function AuthProvider({ children }) {
         loading,
         isAuthenticated: Boolean(user),
         login,
+        adminLogin,
         register,
         logout,
         updateProfile,

@@ -77,6 +77,13 @@ const login = asyncHandler(async (req, res) => {
     throw new AppError('Invalid email or password', 401);
   }
 
+  if (row.role === 'admin') {
+    throw new AppError(
+      'Administrators must sign in through the dedicated Admin Login Portal (/admin/login)',
+      403
+    );
+  }
+
   if (row.is_blocked) {
     throw new AppError('Your account has been suspended by an administrator', 403);
   }
@@ -95,6 +102,59 @@ const login = asyncHandler(async (req, res) => {
     targetType: 'User',
     targetId: user.id,
     details: `User signed in: ${user.email}`,
+    req,
+  });
+
+  res.json({ success: true, token, user });
+});
+
+/**
+ * Dedicated Admin Portal Login — strictly allows only accounts with role === 'admin'.
+ */
+const adminLogin = asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+  const sb = getSupabase();
+
+  const { data: row } = await sb
+    .from('users')
+    .select('*')
+    .eq('email', email.toLowerCase().trim())
+    .maybeSingle();
+
+  if (!row || !(await bcrypt.compare(password, row.password_hash))) {
+    throw new AppError('Invalid administrator credentials', 401);
+  }
+
+  if (row.role !== 'admin') {
+    await logAudit({
+      actor: mapUser(row),
+      action: 'admin.login_denied',
+      targetType: 'User',
+      targetId: row.id,
+      details: `Non-admin (${row.role}) attempted Admin Portal login: ${row.email}`,
+      req,
+    });
+    throw new AppError('Access denied — this login portal is restricted to administrators only', 403);
+  }
+
+  if (row.is_blocked) {
+    throw new AppError('This administrator account has been suspended', 403);
+  }
+
+  await sb
+    .from('users')
+    .update({ last_active_at: new Date().toISOString() })
+    .eq('id', row.id);
+
+  const user = mapUser(row);
+  const token = signToken(user);
+
+  await logAudit({
+    actor: user,
+    action: 'admin.portal_login',
+    targetType: 'User',
+    targetId: user.id,
+    details: `Administrator signed in via Admin Portal: ${user.email}`,
     req,
   });
 
@@ -191,4 +251,4 @@ const listMentors = asyncHandler(async (_req, res) => {
   res.json({ success: true, mentors: (data || []).map(mapUser) });
 });
 
-module.exports = { register, login, logout, getMe, updateProfile, changePassword, listMentors };
+module.exports = { register, login, adminLogin, logout, getMe, updateProfile, changePassword, listMentors };

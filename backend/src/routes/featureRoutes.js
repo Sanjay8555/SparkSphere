@@ -19,6 +19,7 @@ const {
   getModerationQueue,
   moderateIdea,
   moderateComment,
+  getActiveUsers,
   getSystemMonitoring,
   getAuditLogs,
 } = require('../controllers/adminController');
@@ -61,6 +62,7 @@ adminRouter.patch('/ideas/:id', updateIdeaAdmin);
 adminRouter.get('/moderation', getModerationQueue);
 adminRouter.patch('/moderation/ideas/:id', moderateIdea);
 adminRouter.patch('/moderation/comments/:id', moderateComment);
+adminRouter.get('/active-users', getActiveUsers);
 adminRouter.get('/monitoring', getSystemMonitoring);
 adminRouter.get('/audit-logs', getAuditLogs);
 

@@ -20,6 +20,8 @@ import {
   Edit3,
   RotateCcw,
   ExternalLink,
+  UserCheck,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../api/client';
 import { useAuth, INTEREST_OPTIONS } from '../context/AuthContext';
@@ -27,12 +29,30 @@ import { useSocket } from '../context/SocketContext';
 import { Avatar, RoleBadge, StatusBadge, LoadingState, Modal, ALL_STATUSES } from '../components/UI';
 
 const TABS = [
+  { key: 'active', label: 'Active Users', icon: UserCheck },
   { key: 'users', label: 'User Management', icon: Users },
   { key: 'ideas', label: 'All Ideas & Mentors', icon: Lightbulb },
   { key: 'moderation', label: 'Content Moderation', icon: Flag },
   { key: 'monitoring', label: 'System Monitoring', icon: Activity },
   { key: 'audit', label: 'Audit Log', icon: History },
 ];
+
+function formatRelativeTime(iso) {
+  if (!iso) return 'Never';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} min ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} hr ago`;
+  return `${Math.floor(diffSec / 86400)} day(s) ago`;
+}
+
+function ActivityBadge({ status }) {
+  if (status === 'online') return <span className="badge badge-emerald">● Online Now</span>;
+  if (status === 'active_24h') return <span className="badge badge-sky">Active Today</span>;
+  if (status === 'active_7d') return <span className="badge badge-indigo">Active (7d)</span>;
+  if (status === 'blocked') return <span className="badge badge-rose">Blocked</span>;
+  return <span className="badge badge-slate">Inactive</span>;
+}
 
 const EMPTY_USER_FORM = {
   name: '',
@@ -48,10 +68,12 @@ const EMPTY_USER_FORM = {
 export default function AdminPage() {
   const { user: currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'users';
+  const activeTab = searchParams.get('tab') || 'active';
   const { showToast } = useSocket();
 
   const [loading, setLoading] = useState(true);
+  const [activeData, setActiveData] = useState({ counts: {}, users: [] });
+  const [activityFilter, setActivityFilter] = useState('all');
   const [users, setUsers] = useState([]);
   const [userSearch, setUserSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
@@ -76,7 +98,10 @@ export default function AdminPage() {
   const loadTab = useCallback(async () => {
     setLoading(true);
     try {
-      if (activeTab === 'users') {
+      if (activeTab === 'active') {
+        const { data } = await api.get('/admin/active-users');
+        setActiveData({ counts: data.counts || {}, users: data.users || [] });
+      } else if (activeTab === 'users') {
         const { data } = await api.get('/admin/users', {
           params: {
             ...(userSearch.trim() ? { search: userSearch.trim() } : {}),
@@ -118,6 +143,13 @@ export default function AdminPage() {
     const t = setTimeout(loadTab, 180);
     return () => clearTimeout(t);
   }, [loadTab]);
+
+  // Auto-refresh active users every 20 seconds so counts stay live
+  useEffect(() => {
+    if (activeTab !== 'active' && activeTab !== 'monitoring') return undefined;
+    const id = setInterval(loadTab, 20000);
+    return () => clearInterval(id);
+  }, [activeTab, loadTab]);
 
   // --- User CRUD Handlers ---
   const openCreateUser = () => {
@@ -281,6 +313,132 @@ export default function AdminPage() {
           );
         })}
       </div>
+
+      {/* ACTIVE USERS TAB */}
+      {activeTab === 'active' && (
+        loading ? (
+          <LoadingState label="Checking live user activity..." />
+        ) : (
+          <div className="stack-lg">
+            <div className="grid-4">
+              <div className="stat-card">
+                <div>
+                  <div className="stat-label">Online Now (5 min)</div>
+                  <div className="stat-value" style={{ color: 'var(--emerald)' }}>
+                    {activeData.counts.onlineNow || 0}
+                  </div>
+                  <div className="stat-meta">Auto-refreshes every 20s</div>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div>
+                  <div className="stat-label">Active Today (24h)</div>
+                  <div className="stat-value" style={{ color: 'var(--sky)' }}>
+                    {activeData.counts.active24h || 0}
+                  </div>
+                  <div className="stat-meta">Signed in last 24 hours</div>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div>
+                  <div className="stat-label">Active This Week (7d)</div>
+                  <div className="stat-value" style={{ color: 'var(--primary)' }}>
+                    {activeData.counts.active7d || 0}
+                  </div>
+                  <div className="stat-meta">Out of {activeData.counts.totalUsers || 0} total users</div>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div>
+                  <div className="stat-label">Inactive / Blocked</div>
+                  <div className="stat-value">
+                    {(activeData.counts.inactive || 0) + (activeData.counts.blocked || 0)}
+                  </div>
+                  <div className="stat-meta">{activeData.counts.blocked || 0} blocked account(s)</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="card stack-md">
+              <div className="row-between">
+                <div className="row-wrap" style={{ gap: 6 }}>
+                  {[
+                    { key: 'all', label: `All (${activeData.users.length})` },
+                    { key: 'online', label: `Online Now (${activeData.counts.onlineNow || 0})` },
+                    { key: 'active_24h', label: `Today (${activeData.counts.active24h || 0})` },
+                    { key: 'active_7d', label: `Last 7d (${activeData.counts.active7d || 0})` },
+                    { key: 'inactive', label: `Inactive (${activeData.counts.inactive || 0})` },
+                  ].map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      className={`btn btn-sm ${activityFilter === f.key ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => setActivityFilter(f.key)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <button className="btn btn-soft btn-sm" onClick={loadTab}>
+                  <RefreshCw size={13} /> Refresh Now
+                </button>
+              </div>
+
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Role</th>
+                      <th>College</th>
+                      <th>Activity Status</th>
+                      <th>Last Active</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeData.users
+                      .filter((u) => {
+                        if (activityFilter === 'all') return true;
+                        if (activityFilter === 'online') return u.activityStatus === 'online';
+                        if (activityFilter === 'active_24h') {
+                          return u.activityStatus === 'online' || u.activityStatus === 'active_24h';
+                        }
+                        if (activityFilter === 'active_7d') {
+                          return ['online', 'active_24h', 'active_7d'].includes(u.activityStatus);
+                        }
+                        return u.activityStatus === 'inactive';
+                      })
+                      .map((u) => (
+                        <tr key={u._id}>
+                          <td>
+                            <div className="row" style={{ gap: 10 }}>
+                              <Avatar name={u.name} color={u.avatarColor} size={32} />
+                              <div>
+                                <div className="fw-600">
+                                  {u.name} {u._id === currentUser?._id && <span className="text-xs text-muted">(you)</span>}
+                                </div>
+                                <div className="text-xs text-muted">{u.email}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td><RoleBadge role={u.role} /></td>
+                          <td className="text-sm text-secondary">{u.college || '—'}</td>
+                          <td><ActivityBadge status={u.activityStatus} /></td>
+                          <td>
+                            <div className="fw-600 text-xs">{formatRelativeTime(u.lastActiveAt)}</div>
+                            <div className="text-xs text-muted">
+                              {u.lastActiveAt ? new Date(u.lastActiveAt).toLocaleString() : 'Never'}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )
+      )}
 
       {/* USERS TAB */}
       {activeTab === 'users' && (
@@ -636,11 +794,16 @@ export default function AdminPage() {
                   <div className="stat-meta">{monitoring.metrics.totalEstimatedTokens.toLocaleString()} est. tokens</div>
                 </div>
               </div>
-              <div className="stat-card">
+              <div
+                className="stat-card"
+                style={{ cursor: 'pointer' }}
+                onClick={() => setSearchParams({ tab: 'active' })}
+                title="Click to see who is active"
+              >
                 <div>
                   <div className="stat-label">Active Users (7d)</div>
                   <div className="stat-value" style={{ color: 'var(--emerald)' }}>{monitoring.metrics.activeUsers7d}</div>
-                  <div className="stat-meta">{monitoring.metrics.onlineNow} online via Socket.io</div>
+                  <div className="stat-meta">{monitoring.metrics.onlineNow} online now · View who →</div>
                 </div>
               </div>
               <div className="stat-card">
