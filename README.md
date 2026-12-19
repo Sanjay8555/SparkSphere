@@ -1,3 +1,5 @@
+![SparkSphere Social Preview](./sparksphere-social-preview.png)
+
 # SparkSphere — AI-Powered Student Innovation & Research Platform
 
 SparkSphere is a complete, modular, runnable full-stack platform powered by **React + Node.js/Express + Supabase (PostgreSQL)** with **JWT auth**, **Socket.io real-time collaboration**, **multi-source research APIs**, **LLM insights**, **embedding similarity evaluation**, **weighted resource optimization**, **role-based Recharts analytics**, **PDF report export**, and an **Admin Control Center**.
@@ -7,7 +9,7 @@ SparkSphere is a complete, modular, runnable full-stack platform powered by **Re
 - **Backend:** Node.js, Express, `@supabase/supabase-js`, JWT, bcryptjs, Socket.io, PDFKit, express-validator, express-rate-limit
 - **Database:** **Supabase (PostgreSQL)** with `pgcrypto` + `vector` (`pgvector`) extensions enabled and Row-Level Security (RLS) protecting all tables
 - **AI / Search:** OpenAI (`gpt-4o-mini` / `text-embedding-3-small`) or Google Gemini (`gemini-2.0-flash` / `text-embedding-004`) with automatic **smart structured fallback** if no API key is set
-- **External Sources:** arXiv API, Semantic Scholar Graph API, GitHub Search API, and Patents (Lens.org when configured, else OpenAlex + Google Patents fallback)
+- **External Sources:** arXiv API, **IEEE Papers** (official IEEE Xplore API or free Crossref IEEE `member:263` fallback), Semantic Scholar Graph API, GitHub Search API, and Patents (Lens.org when configured, else OpenAlex + Google Patents fallback)
 
 ## Project Structure
 ```text
